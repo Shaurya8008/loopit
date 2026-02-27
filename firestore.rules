@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── USERS ───
+    match /USERS/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // ─── WASTE_LISTINGS ───
+    match /WASTE_LISTINGS/{listingId} {
+      // Anyone authenticated can read (recyclers browse all listings)
+      allow read: if request.auth != null;
+      // Only the seller can create their own listing
+      allow create: if request.auth != null 
+        && request.resource.data.sellerId == request.auth.uid;
+      // Seller can update their own listing, recycler can update assigned ones
+      allow update: if request.auth != null 
+        && (resource.data.sellerId == request.auth.uid 
+            || resource.data.recyclerId == request.auth.uid
+            || request.resource.data.recyclerId == request.auth.uid);
+    }
+
+    // ─── RECYCLED_PRODUCTS ───
+    match /RECYCLED_PRODUCTS/{productId} {
+      // Anyone can read products (public marketplace)
+      allow read: if true;
+      // Only recyclers can create products
+      allow create: if request.auth != null
+        && request.resource.data.recyclerId == request.auth.uid;
+      // Recycler, buyer, or NGO can update (buy/donate)
+      allow update: if request.auth != null
+        && (resource.data.recyclerId == request.auth.uid
+            || request.resource.data.buyerId == request.auth.uid
+            || request.resource.data.ngoId == request.auth.uid);
+    }
+
+    // ─── NOTIFICATIONS ───
+    match /NOTIFICATIONS/{notifId} {
+      // Users can only read their own notifications
+      allow read: if request.auth != null 
+        && resource.data.userId == request.auth.uid;
+      // Any authenticated user can create a notification for someone
+      allow create: if request.auth != null;
+      // Only the recipient can mark as read
+      allow update: if request.auth != null 
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // ─── IMPACT_STATS ───
+    match /IMPACT_STATS/{docId} {
+      // Anyone can read global stats
+      allow read: if true;
+      // Only authenticated users can update (via transactions)
+      allow write: if request.auth != null;
+    }
+  }
+}
